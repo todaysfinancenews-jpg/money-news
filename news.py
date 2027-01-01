@@ -18,19 +18,33 @@ FEEDS = [("CNBC", CNBC % 100003114), ("CNBC", CNBC % 10000664), ("CNBC", CNBC % 
          ("stocks+OR+markets+OR+Fed+OR+earnings", "AI+OR+Nvidia+OR+chips+OR+Tesla+OR+Apple", "bitcoin+OR+oil+OR+gold+OR+tariffs+OR+economy")]
 # Google News lists every site, so keep only known US publishers, plus Reuters and the Financial Times
 TRUSTED = re.compile(r"(?:the )?(?:reuters|bloomberg|cnbc|wsj|wall street journal|financial times|associated press|ap news|yahoo|barron|marketwatch|forbes|business insider|cnn|axios|verge|techcrunch|investor's business daily|seeking alpha|benzinga|coindesk|new york times|fortune|motley fool|investopedia|wired|ars technica|engadget|fox business|npr|abc news|cbs news|nbc news|washington post|politico|electrek|9to5mac|macrumors|tom's hardware|pcmag|zdnet|venturebeat|decrypt|the block|investing\.com|thestreet|kiplinger|the hill|semafor|quartz)(?!.*(?:sports|canada|australia|india|uk|africa|singapore|health))", re.I)
+# Two tags per post: X's help page recommends no more than 2. At most one $symbol, since X limits those in some cases.
 # shortcut: keyword matching, switch to a real classifier if off-topic headlines get through
-TAGS = [(r"bitcoin|crypto|ethereum", "#Crypto"), (r"nvidia", "#Nvidia"), (r"tesla", "#Tesla"), (r"apple", "#Apple"),
-        (r"chips?|semiconductors?|tsmc|intel|amd", "#Semiconductors"), (r"ai|openai|anthropic|chatgpt|gemini", "#AI"),
-        (r"fed|fomc|powell|rate (?:cut|hike)s?|interest rates?", "#Fed"), (r"inflation|cpi", "#Inflation"),
-        (r"oil|crude|opec|brent", "#Oil"), (r"gold|silver", "#Gold"), (r"earnings|revenue|profits?", "#Earnings"),
-        (r"ipos?", "#IPO"), (r"jobs report|unemployment|payrolls|layoffs", "#Economy"),
-        (r"stocks?|s&p|nasdaq|dow|wall street|stock markets?|shares|investors?|bonds?|treasury|yields?", "#StockMarket"),
-        (r"housing|mortgages?", "#Housing"), (r"economy|gdp|tariffs?|recession", "#Economy"), (r"microsoft|google|alphabet|amazon|meta|startups?|tech", "#Tech")]
-SKIP = re.compile(r"^(my|i|i'm|we|our|how do you)\b|moneyist|newsletter|cramer|^opinion|^watch|horoscope|\b(?:sensex|nifty|rupees?|ftse|asx|tsx|nikkei|hang seng|kospi|india|indian|asian? (?:stocks|shares|markets)|european (?:stocks|shares|markets))\b|\bform 4\b|returns chart|trades for today|watchlists|reverse stock split|nasdaq notice|\b(?:nfl|nba|mlb|draft)\b|stocks? to buy|here's how to trade", re.I)
+TICKERS = {"Nvidia": "NVDA", "Tesla": "TSLA", "Apple": "AAPL", "Microsoft": "MSFT", "Google": "GOOGL", "Alphabet": "GOOGL",
+           "Amazon": "AMZN", "Meta": "META", "AMD": "AMD", "Intel": "INTC", "Oracle": "ORCL", "Broadcom": "AVGO", "Micron": "MU",
+           "Palantir": "PLTR", "Netflix": "NFLX", "Boeing": "BA", "Ford": "F", "General Motors": "GM", "JPMorgan": "JPM",
+           "Goldman Sachs": "GS", "Coinbase": "COIN", "Moderna": "MRNA", "Eli Lilly": "LLY", "Pfizer": "PFE", "Walmart": "WMT",
+           "Costco": "COST", "Disney": "DIS", "Uber": "UBER", "Exxon": "XOM", "Chevron": "CVX", "Salesforce": "CRM", "Adobe": "ADBE"}
+# what the headline mentions, its tag, and the broader tag to pair it with
+TOPICS = [(r"bitcoin", "#Bitcoin", "#Crypto"), (r"crypto|ethereum|stablecoins?", "#Crypto", "#Bitcoin"),
+          (r"chips?|semiconductors?|tsmc", "#Semiconductors", "#Tech"), (r"ai|openai|anthropic|chatgpt|gemini", "#AI", "#Tech"),
+          (r"fed|fomc|powell|rate (?:cut|hike)s?|interest rates?", "#Fed", "#Economy"), (r"inflation|cpi", "#Inflation", "#Economy"),
+          (r"tariffs?", "#Tariffs", "#Economy"), (r"oil|crude|opec|brent", "#Oil", "#Economy"), (r"gold|silver", "#Gold", "#Investing"),
+          (r"earnings|revenue|profits?", "#Earnings", "#StockMarket"), (r"ipos?", "#IPO", "#StockMarket"),
+          (r"housing|mortgages?|real estate", "#RealEstate", "#Economy"), (r"jobs report|unemployment|payrolls|layoffs", "#Jobs", "#Economy"),
+          (r"stocks?|s&p|nasdaq|dow|wall street|stock markets?|shares|investors?|bonds?|treasury|yields?", "#StockMarket", "#Investing"),
+          (r"economy|gdp|recession", "#Economy", "#Finance"), (r"startups?|tech", "#Tech", "#Startups")]
+SKIP = re.compile(r"^(my|i|i'm|we|our|how do you)\b|moneyist|newsletter|cramer|^opinion|^watch|horoscope|soccer|world cup|gold cup|dine-and-dash|\b(?:sensex|nifty|rupees?|ftse|asx|tsx|nikkei|hang seng|kospi|india|indian|asian? (?:stocks?|shares|markets)|european (?:stocks?|shares|markets))\b|\bform 4\b|returns chart|trades for today|watchlists|reverse stock split|nasdaq notice|\b(?:nfl|nba|mlb|draft)\b|stocks? to buy|here's how to trade", re.I)
 
 def tags(title):
-    found = [t for p, t in TAGS if re.search(r"\b(?:%s)\b" % p, title, re.I)]
-    return list(dict.fromkeys(found))[:2]
+    """Two tags: the company's $symbol or the topic first, then a broader one. Empty if the headline is off topic."""
+    found = [(t, broad) for p, t, broad in TOPICS if re.search(r"\b(?:%s)\b" % p, title, re.I)]
+    named = [(m.start(), "$" + t) for n, t in TICKERS.items() for m in [re.search(r"\b%s\b" % n, title)] if m]
+    symbol = re.search(r"\(([A-Z]{2,5})\)", title) if re.search(r"\bstock|shares\b", title, re.I) else None
+    first = "$" + symbol[1] if symbol else min(named)[1] if named else None
+    if first:
+        return [first, found[0][0] if found else "#Stocks"]
+    return [found[0][0], found[1][0] if len(found) > 1 else found[0][1]] if found else []
 
 def words(t):
     return {w.rstrip("s") for w in re.findall(r"[a-z0-9.]+", t.lower().replace("'s", "").replace("canadian", "canada")) if len(w) > 1} - {"the", "and", "for", "with", "after", "from", "say", "new", "year", "to", "of", "in", "on", "at", "is", "as", "by", "it", "u.s.", "us", "a"}
@@ -68,7 +82,9 @@ def update():
         news = []
     own = {name for name, _ in FEEDS if name}
     news = [i for i in news if now.timestamp() - i["at"] < 86400 and (i["source"] in own or TRUSTED.match(i["source"]))
-            and not SKIP.search(i["text"].split("\n")[0])]
+            and not SKIP.search(i["text"].split("\n")[0]) and tags(i["text"].split("\n")[0])]
+    for i in news:  # stories saved earlier get the current tags too
+        i["text"] = i["text"].rsplit("\n\n", 1)[0] + "\n\n" + " ".join(tags(i["text"].split("\n")[0]))
     found, ok = [], 0
     for source, url in FEEDS:
         try:
@@ -97,7 +113,9 @@ def publish():
     for c in (["add", "-f", "news.json"], ["commit", "-q", "--amend", "-m", "Latest news"], ["push", "-q", "-f", "origin", "HEAD:news"]):
         subprocess.run(["git"] + c, check=True, cwd=HERE)
 
-assert tags("Nvidia shares fall") == ["#Nvidia", "#StockMarket"] and tags("He said it rained") == []
+assert tags("Nvidia shares fall") == ["$NVDA", "#StockMarket"] and tags("Trump hikes Canada auto tariffs") == ["#Tariffs", "#Economy"]
+assert tags("Why Trade Desk Stock (TTD) fell") == ["$TTD", "#StockMarket"] and tags("Apple and Nvidia join AI pact") == ["$AAPL", "#AI"]
+assert tags("He said it rained") == []
 _x = b"<rss><item><title>Fed holds rates</title><link>https://a.b/c?mod=1</link><pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate></item></rss>"
 assert [i["id"] for i in parse("T", _x, datetime(2026, 12, 31, 13, tzinfo=timezone.utc))] == ["https://a.b/c"]
 assert not list(parse("T", _x, datetime(2027, 1, 5, tzinfo=timezone.utc)))
