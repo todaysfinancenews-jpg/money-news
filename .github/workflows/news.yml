@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   page:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,4 +45,19 @@ jobs:
           git checkout -q --orphan news
           git rm -rq --cached .
           git commit -q --allow-empty -m "Latest news"
-          python3 news.py --publish
+          timeout 30 python3 news.py --publish || [ $? = 124 ]
+  next:
+    # Starts the next run, so the checks do not depend on GitHub's timer. A cancelled run starts nothing.
+    needs: news
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "${{ needs.news.result }}" = success ] || sleep 300  # do not restart a broken job in a tight loop
+          gh workflow run news.yml --ref main -R "$GITHUB_REPOSITORY"
