@@ -1,29 +1,48 @@
 name: Update news
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   push:
+    branches: [main]
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+# One run at a time: a scheduled run waits for the current one to end, a new upload replaces it
 concurrency:
-  group: pages
+  group: news
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
-  publish:
+  page:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      # If every feed fails there is no news.js, so this stops and the last good page stays up
-      - run: python3 news.py --once && mkdir site && cp index.html news.js site/
+      - run: mkdir site && cp index.html site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v5
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check for news every 5 minutes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin news && git show FETCH_HEAD:news.json > news.json || rm -f news.json
+          git checkout -q --orphan news
+          git rm -rq --cached .
+          git commit -q --allow-empty -m "Latest news"
+          python3 news.py --publish
