@@ -15,11 +15,11 @@ const count=()=>n.textContent=document.querySelectorAll('.done').length+' posted
 const firstLine=t=>t.split('\n')[0].toLowerCase().replace(/[^a-z0-9]/g,'');
 const mine=()=>Object.keys(localStorage).filter(k=>/^(post\d|news:)/.test(k)).map(k=>localStorage[k]).filter(t=>t.length>1);
 const STOP=new Set('the and for with from that this has have had was were are its his her their they what why how when who will can could would not but into after before over about says said say just more most than year years new first since report heading here there where your you all out one two get may still'.split(' '));
-const words=t=>new Set(t.replace(/https?:\S+|#\w+|^Via .*$/gm,' ').toLowerCase().replace(/['\u2019]s\b/g,'').match(/[a-z0-9.%]+/g)?.map(w=>w.replace(/\.+$/,'').replace(/(?<=[a-z]{3})s$/,'')).filter(w=>w.length>1&&!STOP.has(w)&&!/^20\d\d$/.test(w)));
+const words=t=>new Set(t.replace(/https?:\S+|#\w+|^Via .*$/gm,' ').toLowerCase().replace(/['\u2019]s\b/g,'').replace(/canadian/g,'canada').match(/[a-z0-9.]+/g)?.map(w=>w.replace(/\.+$/,'').replace(/(?<=[a-z]{3})s$/,'')).filter(w=>w.length>1&&!STOP.has(w)&&!/^20\d\d$/.test(w)));
 // shortcut: word overlap, so the same story told in different words is missed; use an AI check if that happens often
 function similar(text){
   const a=words(text.split('\n')[0]);
-  return [...POSTED,...mine()].find(t=>{const b=words(t),n=[...a].filter(w=>b.has(w)).length;return n>=3&&n/a.size>=.5});
+  return [...POSTED,...mine()].find(t=>{const hit=b=>[...a].filter(w=>b.has(w)).length,h=words(t.split('\n')[0]),n=hit(words(t)),m=hit(h);return n>=3&&n/a.size>=.5||m>=3&&m/Math.min(a.size,h.size)>=.6});
 }
 function flag(){
   document.querySelectorAll('#news article').forEach(a=>{

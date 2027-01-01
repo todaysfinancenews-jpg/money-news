@@ -34,7 +34,7 @@ def tags(title):
     return list(dict.fromkeys(found))[:2]
 
 def words(t):
-    return {w.rstrip("s") for w in re.findall(r"[a-z0-9.%]+", t.lower().replace("'s", "")) if len(w) > 2} - {"the", "and", "for", "with", "after", "from", "say", "new", "year"}
+    return {w.rstrip("s") for w in re.findall(r"[a-z0-9.]+", t.lower().replace("'s", "").replace("canadian", "canada")) if len(w) > 1} - {"the", "and", "for", "with", "after", "from", "say", "new", "year", "to", "of", "in", "on", "at", "is", "as", "by", "it", "u.s.", "us", "a"}
 
 def same_story(a, b):
     a, b = words(a), words(b)
@@ -102,6 +102,7 @@ assert [i["id"] for i in parse("T", _x, datetime(2026, 12, 31, 13, tzinfo=timezo
 assert not list(parse("T", _x, datetime(2027, 1, 5, tzinfo=timezone.utc)))
 
 assert same_story("Trump hikes Canada auto tariffs to 35%", "Trump raises tariff on Canada autos to 35%")
+assert same_story("Trump hikes Canada auto tariffs to 35%", "Trump to raise tariffs on Canadian cars and auto parts to 35 percent")
 assert not same_story("Nvidia shares fall on chip probe", "Tesla shares fall on weak sales")
 _g = _x.replace(b"Fed holds rates", b"Fed holds rates - Reuters").replace(b"</item>", b"<source>Reuters</source></item>")
 assert [i["text"].split("\n")[0] for i in parse("", _g, datetime(2026, 12, 31, 13, tzinfo=timezone.utc))] == ["Fed holds rates"]
