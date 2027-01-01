@@ -11,14 +11,13 @@ FEEDS = [("CNBC", CNBC % 100003114), ("CNBC", CNBC % 10000664), ("CNBC", CNBC % 
          ("TechCrunch", "https://techcrunch.com/feed/"),
          ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"),
          ("The New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"),
-         ("BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"),
          ("Seeking Alpha", "https://seekingalpha.com/market_currents.xml"),
          ("Bloomberg", "https://feeds.bloomberg.com/markets/news.rss"),
          ("Bloomberg", "https://feeds.bloomberg.com/technology/news.rss")] + [
          ("", "https://news.google.com/rss/search?q=(%s)+when:1h&hl=en-US&gl=US&ceid=US:en" % q) for q in
          ("stocks+OR+markets+OR+Fed+OR+earnings", "AI+OR+Nvidia+OR+chips+OR+Tesla+OR+Apple", "bitcoin+OR+oil+OR+gold+OR+tariffs+OR+economy")]
-# Google News lists every site, so keep only known publishers from it
-TRUSTED = re.compile(r"(?:the )?(?:reuters|bloomberg|cnbc|wsj|wall street journal|financial times|associated press|ap news|yahoo|barron|marketwatch|forbes|business insider|cnn|axios|verge|techcrunch|investor's business daily|seeking alpha|benzinga|coindesk|new york times|bbc|fortune|motley fool|investopedia|wired|ars technica|engadget|fox business|npr|abc news|cbs news|nbc news|guardian|washington post|politico|nikkei|south china morning post|economic times|electrek|9to5mac|macrumors|tom's hardware|pcmag|zdnet|venturebeat|decrypt|the block|cointelegraph|investing\.com|thestreet|kiplinger|al jazeera|the hill|semafor|quartz)(?!.*sports)", re.I)
+# Google News lists every site, so keep only known US publishers, plus Reuters and the Financial Times
+TRUSTED = re.compile(r"(?:the )?(?:reuters|bloomberg|cnbc|wsj|wall street journal|financial times|associated press|ap news|yahoo|barron|marketwatch|forbes|business insider|cnn|axios|verge|techcrunch|investor's business daily|seeking alpha|benzinga|coindesk|new york times|fortune|motley fool|investopedia|wired|ars technica|engadget|fox business|npr|abc news|cbs news|nbc news|washington post|politico|electrek|9to5mac|macrumors|tom's hardware|pcmag|zdnet|venturebeat|decrypt|the block|investing\.com|thestreet|kiplinger|the hill|semafor|quartz)(?!.*(?:sports|canada|australia|india|uk|africa|singapore|health))", re.I)
 # shortcut: keyword matching, switch to a real classifier if off-topic headlines get through
 TAGS = [(r"bitcoin|crypto|ethereum", "#Crypto"), (r"nvidia", "#Nvidia"), (r"tesla", "#Tesla"), (r"apple", "#Apple"),
         (r"chips?|semiconductors?|tsmc|intel|amd", "#Semiconductors"), (r"ai|openai|anthropic|chatgpt|gemini", "#AI"),
@@ -27,7 +26,7 @@ TAGS = [(r"bitcoin|crypto|ethereum", "#Crypto"), (r"nvidia", "#Nvidia"), (r"tesl
         (r"ipos?", "#IPO"), (r"jobs report|unemployment|payrolls|layoffs", "#Economy"),
         (r"stocks?|s&p|nasdaq|dow|wall street|stock markets?|shares|investors?|bonds?|treasury|yields?", "#StockMarket"),
         (r"housing|mortgages?", "#Housing"), (r"economy|gdp|tariffs?|recession", "#Economy"), (r"microsoft|google|alphabet|amazon|meta|startups?|tech", "#Tech")]
-SKIP = re.compile(r"^(my|i|i'm|we|our|how do you)\b|moneyist|newsletter|cramer|^opinion|^watch|horoscope|\bform 4\b|returns chart|trades for today|watchlists|reverse stock split|nasdaq notice|\b(?:nfl|nba|mlb|draft)\b|stocks? to buy|here's how to trade", re.I)
+SKIP = re.compile(r"^(my|i|i'm|we|our|how do you)\b|moneyist|newsletter|cramer|^opinion|^watch|horoscope|\b(?:sensex|nifty|rupees?|ftse|asx|tsx|nikkei|hang seng|kospi|india|indian|asian? (?:stocks|shares|markets)|european (?:stocks|shares|markets))\b|\bform 4\b|returns chart|trades for today|watchlists|reverse stock split|nasdaq notice|\b(?:nfl|nba|mlb|draft)\b|stocks? to buy|here's how to trade", re.I)
 
 def tags(title):
     found = [t for p, t in TAGS if re.search(r"\b(?:%s)\b" % p, title, re.I)]
@@ -67,7 +66,9 @@ def update():
             news = json.load(f)["items"]
     except (OSError, ValueError, KeyError):
         news = []
-    news = [i for i in news if now.timestamp() - i["at"] < 86400]
+    own = {name for name, _ in FEEDS if name}
+    news = [i for i in news if now.timestamp() - i["at"] < 86400 and (i["source"] in own or TRUSTED.match(i["source"]))
+            and not SKIP.search(i["text"].split("\n")[0])]
     found, ok = [], 0
     for source, url in FEEDS:
         try:
@@ -107,6 +108,9 @@ assert not same_story("Nvidia shares fall on chip probe", "Tesla shares fall on 
 _g = _x.replace(b"Fed holds rates", b"Fed holds rates - Reuters").replace(b"</item>", b"<source>Reuters</source></item>")
 assert [i["text"].split("\n")[0] for i in parse("", _g, datetime(2026, 12, 31, 13, tzinfo=timezone.utc))] == ["Fed holds rates"]
 assert not list(parse("", _g.replace(b"Reuters", b"Some Blog"), datetime(2026, 12, 31, 13, tzinfo=timezone.utc)))
+
+assert TRUSTED.match("Yahoo Finance") and TRUSTED.match("The Wall Street Journal") and TRUSTED.match("Reuters")
+assert not any(TRUSTED.match(x) for x in ("The Economic Times", "South China Morning Post", "BBC", "Yahoo! Finance Canada", "Investing.com India"))
 
 if __name__ == "__main__":
     end = time.time() + 5.5 * 3600  # GitHub stops a job at 6 hours; the next scheduled run takes over
