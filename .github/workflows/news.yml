@@ -45,7 +45,7 @@ jobs:
           git checkout -q --orphan news
           git rm -rq --cached .
           git commit -q --allow-empty -m "Latest news"
-          timeout 30 python3 news.py --publish || [ $? = 124 ]
+          python3 news.py --publish
   next:
     # Starts the next run, so the checks do not depend on GitHub's timer. A cancelled run starts nothing.
     needs: news
